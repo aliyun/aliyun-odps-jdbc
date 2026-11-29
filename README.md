@@ -222,13 +222,17 @@ java.net.URLEncoder#encode(java.lang.String).
 ### Connection validation
 
 `getConnection()` runs no dedicated check that the endpoint, the project and the credentials are
-correct. What can reject them is the requests it happens to make while opening: a read of the
-project property `odps.schema.model.enabled`, a read of `odps.sql.timezone`, and -- unless a
-Tunnel endpoint is already known -- one request to find one.
+correct. What can reject them is the requests it happens to make while opening **in offline
+mode** (the default, `interactiveMode=false`): a read of the project property
+`odps.schema.model.enabled`, a read of `odps.sql.timezone`, and -- unless a Tunnel endpoint is
+already known -- one request to find one. Interactive mode does its own work while opening;
+the request counts and timings below are the offline ones.
 
 - Setting `timeZone` skips the timezone read; giving `odpsNamespaceSchema` an explicit value
-  skips the other property read; supplying `tunnelEndpoint` or setting `useInstanceTunnel=false`
-  skips the routing request.
+  skips the other property read -- and so does setting [`schema`](#connection-string-parameters),
+  which switches namespace mode on when `odpsNamespaceSchema` is left unset (the row on `schema`
+  documents that, including the refusal when it meets an explicit `odpsNamespaceSchema=false`);
+  supplying `tunnelEndpoint` or setting `useInstanceTunnel=false` skips the routing request.
 - A **failed** read of `odps.schema.model.enabled` is caught and the driver continues as if the
   project were two-tier, so a three-tier project whose read failed keeps working with two-tier
   semantics and its schema layer stays invisible. In that mode `getSchemas()` answers from the
@@ -250,9 +254,21 @@ With `timeZone` set and either Tunnel silencer set -- documented options, none o
 `getConnection()` therefore answers success against an unreachable endpoint, a project that does
 not exist and an access key the service turns away (measured against a closed loopback port and
 against stubs replying 404 and 403: 0.2 s to 8.2 s, 0 or 1 request; re-measured on 3.10.19 on
-2026-11-28 at 0.20-0.21 s and 8.20 s for those two shapes). The first statement is where
-it surfaces: a `SQLException`, whose message names the endpoint when the endpoint itself is
+2026-11-28 at 0.20-0.21 s and 8.20 s for those two shapes, all of them offline). Setting
+`schema` instead of an explicit `odpsNamespaceSchema` silences the same namespace read, and that
+shape makes **no** request while opening: on 3.10.19, 0 requests in 0.207 s against a 403 stub
+where the same URL without `schema` made 1 project `GET`, and 0.21 s against a closed port where
+the URL without `schema` spent 8.20 s retrying that read. The first statement is where it
+surfaces: a `SQLException`, whose message names the endpoint when the endpoint itself is
 unreachable.
+
+None of that transfers to an interactive connection. On 3.10.19 the same silenced URL
+(`timezone`, `tunnelEndpoint`, `schema`) with `interactiveMode=mcqa` made a
+`GET /api/connection/mcqa` and a `POST /api/projects/<project>/instances` during
+`getConnection()` against a 403 stub -- 2 requests in 0.42 s, and still no rejection of the
+endpoint, project or credentials. The options listed above do not predict the request pattern of
+an interactive open, so a caller that reasons about what connecting costs has to know which mode
+it configured.
 
 If connecting is supposed to mean "this configuration is usable", run one cheap statement
 (`SELECT 1`) right after `getConnection()`. A failure there says the statement could not run; it
