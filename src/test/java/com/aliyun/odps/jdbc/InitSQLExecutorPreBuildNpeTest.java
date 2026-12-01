@@ -64,13 +64,20 @@ public class InitSQLExecutorPreBuildNpeTest {
    * A stub that answers every request with a non-retryable 400 and records the request line.
    *
    * <p>Callers must close it: {@code HttpServer.start()} spawns a non-daemon dispatcher, so a leaked
-   * stub keeps the JVM alive after {@code main} returns. Reproduced locally on 2026-12-01 with a
-   * standalone probe of the same shape (create + context + start, no JDBC in the loop): JDK 1.8.0_502
-   * and JDK 21.0.12 each reported 1 live non-daemon thread ({@code HTTP-Dispatcher}) and were still
-   * running when the 12 s wall-clock limit killed them, while the same code that calls {@code stop(0)}
-   * reported 0 live non-daemon threads and exited in 0.15 s / 0.10 s. A leaked stub is a hang rather
-   * than a red cell, and surefire waits for the fork to exit, so it would cost CI wall-clock time
-   * without ever showing up in a failure count - which is why each test here uses try-with-resources.
+   * stub keeps the JVM alive after {@code main} returns. Measured locally on 2026-12-01, JDK 8 and
+   * JDK 21, with a standalone probe of this exact shape (create + context + start, no JDBC in the
+   * loop): leaving the server open reported 1 live non-daemon dispatcher thread ({@code
+   * HTTP-Dispatcher} on JDK 21.0.12, {@code Thread-N} on 1.8.0_502) and the process was still running
+   * when a 12 s limit killed it; calling {@code stop(0)} reported 0 live non-daemon threads and the
+   * process exited in 0.15 s / 0.10 s. In this class the same split shows through the JUnit Platform
+   * launcher when the runner returns from {@code main} instead of exiting: the unclosed version prints
+   * an identical "found=3 succeeded=3 failed=0" and then stays alive past a 30 s limit, the closed
+   * version prints it and exits in 1.2 s. So the symptom is a hang, never a failed count.
+   *
+   * <p>What was NOT reproduced: this repository resolves surefire to 2.12.4, whose forked booter exits
+   * on its own, so on JDK 8 the {@code mvn test} wall is the same either way (6.5 s with the leaked
+   * stub, 6.3 s with try-with-resources). The close is kept because a runner that waits for the JVM to
+   * exit naturally is one dependency bump away, and the failure mode is a hung job rather than a red one.
    */
   private static final class Stub implements AutoCloseable {
     final HttpServer server;
