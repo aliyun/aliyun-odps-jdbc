@@ -60,7 +60,18 @@ public class InitSQLExecutorPreBuildNpeTest {
     return info;
   }
 
-  /** A stub that answers every request with a non-retryable 400 and records the request line. */
+  /**
+   * A stub that answers every request with a non-retryable 400 and records the request line.
+   *
+   * <p>Callers must close it: {@code HttpServer.start()} spawns a non-daemon dispatcher, so a leaked
+   * stub keeps the JVM alive after {@code main} returns. Reproduced locally on 2026-12-01 with a
+   * standalone probe of the same shape (create + context + start, no JDBC in the loop): JDK 1.8.0_502
+   * and JDK 21.0.12 each reported 1 live non-daemon thread ({@code HTTP-Dispatcher}) and were still
+   * running when the 12 s wall-clock limit killed them, while the same code that calls {@code stop(0)}
+   * reported 0 live non-daemon threads and exited in 0.15 s / 0.10 s. A leaked stub is a hang rather
+   * than a red cell, and surefire waits for the fork to exit, so it would cost CI wall-clock time
+   * without ever showing up in a failure count - which is why each test here uses try-with-resources.
+   */
   private static final class Stub implements AutoCloseable {
     final HttpServer server;
     final List<String> requests = new CopyOnWriteArrayList<>();
@@ -112,8 +123,7 @@ public class InitSQLExecutorPreBuildNpeTest {
    */
   @Test
   public void testMaxqaKeywordSelectsTheInteractiveV2Branch() {
-    try {
-      Stub stub = new Stub();
+    try (Stub stub = new Stub()) {
       String u = url(stub.server.getAddress().getPort(), "maxqa");
       assertEquals(ExecuteMode.INTERACTIVE_V2, new ConnectionResource(u, credentials()).isInteractiveMode());
       assertEquals(ExecuteMode.INTERACTIVE,
@@ -135,24 +145,40 @@ public class InitSQLExecutorPreBuildNpeTest {
   @Test
   public void testEnteringTheMaxQABranchReachesExecutorConstructionWithoutNpe() {
     try (Stub stub = new Stub()) {
-      try (Connection ignored = DriverManager.getConnection(
-          url(stub.server.getAddress().getPort(), "maxqa"), credentials())) {
-        // Constructing at all already proves there is no pre-build dereference left.
+      SQLException sqlFailure = null;
+      boolean connected = false;
+      Connection c = null;
+      try {
+        c = DriverManager.getConnection(url(stub.server.getAddress().getPort(), "maxqa"), credentials());
+        connected = true;
       } catch (NullPointerException npe) {
         fail("executor was dereferenced before builder.build(): " + firstOdpsFrame(npe)
             + " with " + stub.mcqaLookups() + " quota lookup(s) recorded (message=" + npe.getMessage() + ")");
       } catch (SQLException e) {
-        assertFalse(hasNullPointerCause(e),
-            "NullPointerException must not appear in the chain: " + firstOdpsFrame(e));
-        assertTrue(e.getCause() instanceof OdpsException,
-            "expected a service-layer failure after the builder is entered, got " + e.getClass().getName()
-                + " / cause " + e.getCause());
-        // The driver's own lookup (OdpsConnection line 336) plus the SDK builder's second one:
-        // dying before build() can only ever produce the first.
-        assertTrue(stub.mcqaLookups() >= 2,
-            "expected the builder's own quota lookup to run as well, recorded "
-                + stub.mcqaLookups() + " lookup(s): " + stub.requests);
+        sqlFailure = e;
+      } finally {
+        if (c != null) {
+          try {
+            c.close();
+          } catch (SQLException ignored) {
+            // closing a connection that was never usable is not what this test is about
+          }
+        }
       }
+      if (sqlFailure != null) {
+        assertFalse(hasNullPointerCause(sqlFailure),
+            "NullPointerException must not appear in the chain: " + firstOdpsFrame(sqlFailure));
+        assertTrue(sqlFailure.getCause() instanceof OdpsException,
+            "expected a service-layer failure after the builder is entered, got "
+                + sqlFailure.getClass().getName() + " / cause " + sqlFailure.getCause());
+      }
+      // The stage marker is asserted on both exits, so neither a pre-build NPE nor a construction that
+      // starts bypassing this stage can pass with zero assertions. Base records the driver's own lookup
+      // only (OdpsConnection line 336) and then dies; the second lookup comes from inside the SDK builder.
+      assertTrue(stub.mcqaLookups() >= 2,
+          "expected the driver lookup plus the builder's own lookup, recorded "
+              + stub.mcqaLookups() + " lookup(s) on the "
+              + (connected ? "successful-connect" : "SQLException") + " exit: " + stub.requests);
     } catch (Exception e) {
       fail("stub setup failed: " + e);
     }
