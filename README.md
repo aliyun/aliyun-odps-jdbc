@@ -17,9 +17,9 @@ Generally, there are two ways to use ODPS JDBC driver in your project.
   from [release page](https://github.com/aliyun/aliyun-odps-jdbc/releases).
 * Checkout the [CHANGELOG](https://github.com/aliyun/aliyun-odps-jdbc/blob/master/CHANGELOG.md).
 
-For a manual installation, add `org.slf4j:slf4j-api` to the classpath when using primary-key
-transactional table Upsert, Arrow, or SLF4J logging. Maven resolves the API transitively.
-Choose an SLF4J provider in the application if you want the log messages.
+Starting in 3.10.20, the GitHub release JAR includes the SLF4J API and runs as a single JAR.
+For Maven Central, use the dependency below instead: its driver leaves SLF4J outside the JAR
+and Maven resolves the API transitively. Neither distribution bundles a logging provider.
 
 2.The second is to rely on maven to resolve the dependencies for you:
 

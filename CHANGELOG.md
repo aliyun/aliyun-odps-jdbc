@@ -4,6 +4,7 @@
 
 - Add per-connection User-Agent suffix, call context, and trace headers through JDBC URL parameters or connection properties.
 - Upgrade the Java SDK to `0.62.0-public` for request metadata support.
+- Include the SLF4J API, but no logging provider, in the standalone GitHub release JAR. Maven Central continues to resolve the API transitively.
 
 ## [3.10.19] - 2026-11-27
 
