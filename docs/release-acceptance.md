@@ -3,7 +3,7 @@
 Every tag and manual release requires `core-tests.yml` success for the same commit
 before publication. The reusable workflow requires all three independent gates:
 
-1. Build the shaded driver on JDK 8, run the offline contract suite, and exercise
+1. Build the standalone shaded driver (`-Pstandalone`) on JDK 8, run the offline contract suite, and exercise
    the candidate against the fixed MaxCompute Emulator revision. The cloud job
    needs only synthetic credentials; it uploads test reports, the candidate JAR
    and checksum, emulator source commit, image ID and capabilities.
@@ -13,6 +13,9 @@ before publication. The reusable workflow requires all three independent gates:
    release commit. The latest status must be successful and its creator must be
    the release operator. Missing, failed or different-commit evidence blocks
    publication. This requirement applies to both tag and manual releases.
+
+The standalone GitHub JAR includes `slf4j-api` without a provider. The Maven Central
+build does not use `-Pstandalone` and resolves the API transitively from its POM.
 
 Emulator protocol coverage includes scalar/NULL/ARRAY results, typed prepared
 parameters, batch Tunnel writes and reads, STRUCT values, metadata, row limits,

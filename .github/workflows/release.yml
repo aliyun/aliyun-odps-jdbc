@@ -59,8 +59,8 @@ jobs:
           server_id: ossrh
           maven_args: -DskipTests -Dmaven.deploy.timeout=600
 
-      - name: Publish to GitHub Packages
-        run: mvn clean package -DskipTests
+      - name: Build standalone GitHub release assets
+        run: mvn clean package -Pstandalone -DskipTests
 
       - name: Upload Release
         uses: ncipollo/release-action@v1

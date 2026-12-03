@@ -26,13 +26,66 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 
+import com.aliyun.odps.OdpsOptions;
+
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 public class ConnectionResourceTest {
 
   String odpsConfigFile =
       getClass().getClassLoader().getResource("odps_config.ini").getPath();
+
+  @Test
+  public void requestMetadataDecodesUrlValuesAsUtf8() {
+    OdpsOptions options = Mockito.mock(OdpsOptions.class);
+    ConnectionResource resource = new ConnectionResource(
+        "jdbc:odps:http://example.com/api?project=test&mcUserAgentSuffix=my-app%2F1"
+        + "&mcCallContext=%7B%22label%22%3A%22%E6%B5%8B%E8%AF%95%22%7D"
+        + "&traceparent=00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        + "&tracestate=vendor%3Dvalue", null);
+
+    resource.applyRequestMetadata(options);
+
+    Mockito.verify(options).setUserAgentSuffix("my-app/1");
+    Mockito.verify(options).setCallContextJson("{\"label\":\"\u6d4b\u8bd5\"}");
+    Mockito.verify(options).setTraceContext(
+        "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "vendor=value");
+  }
+
+  @Test
+  public void requestMetadataPropertiesOverrideUrlAndSelectTraceAsAGroup() {
+    Properties properties = new Properties();
+    properties.setProperty("mc_user_agent_suffix", "properties/1");
+    properties.setProperty("mc_call_context", "");
+    properties.setProperty("tracestate", "vendor=properties");
+    OdpsOptions options = Mockito.mock(OdpsOptions.class);
+    ConnectionResource resource = new ConnectionResource(
+        "jdbc:odps:http://example.com/api?project=test&mcUserAgentSuffix=url"
+        + "&mcCallContext=%7B%7D"
+        + "&traceparent=00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        + "&tracestate=vendor%3Durl", properties);
+
+    resource.applyRequestMetadata(options);
+
+    Mockito.verify(options).setUserAgentSuffix("properties/1");
+    Mockito.verify(options).setCallContextJson("");
+    Mockito.verify(options).setTraceContext(null, "vendor=properties");
+  }
+
+  @Test
+  public void omittedRequestMetadataClearsSdkDefaults() {
+    OdpsOptions options = Mockito.mock(OdpsOptions.class);
+    ConnectionResource resource = new ConnectionResource(
+        "jdbc:odps:http://example.com/api?project=test", null);
+
+    resource.applyRequestMetadata(options);
+
+    Mockito.verify(options).setUserAgentSuffix(null);
+    Mockito.verify(options).setCallContextJson(null);
+    Mockito.verify(options).setTraceContext(null, null);
+  }
 
   @Test
   public void connectionURLMinimumTest() {
