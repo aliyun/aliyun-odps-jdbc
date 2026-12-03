@@ -660,19 +660,62 @@ public class OdpsConnection extends WrapperAdapter implements Connection {
 
   @Override
   public void close() throws SQLException {
-    if (!isClosed) {
-      // Snapshot: stmt.close() removes the handle from the live list.
-      for (Statement stmt : snapshotOfStatementHandles()) {
-        if (stmt != null && !stmt.isClosed()) {
-          stmt.close();
+    SQLException firstFailure = null;
+    RuntimeException escaped = null;
+    try {
+      if (!isClosed) {
+        // Snapshot: stmt.close() removes the handle from the live list.
+        // One statement failing to clean up must not stop the statements after it, whose own
+        // upload is still theirs to finish, and must not leave the connection reporting itself
+        // open after close() already returned to the caller. Every failure is reported: the one
+        // that leads as the thrown exception, the rest attached to it.
+        for (Statement stmt : snapshotOfStatementHandles()) {
+          try {
+            // The guard is inside the per-handle try on purpose: Statement.isClosed() is declared
+            // to throw SQLException, so a handle that cannot even answer whether it is closed must
+            // not be able to stop the cleanup of the handles behind it either.
+            if (stmt != null && !stmt.isClosed()) {
+              stmt.close();
+            }
+          } catch (SQLException cleanupFailure) {
+            firstFailure = keep(firstFailure, cleanupFailure);
+          }
+        }
+        // SQLExecutor.close() declares no checked exception, so only an unchecked failure can
+        // escape here. It still leads the way out, as it does today, but the statement failures
+        // already collected are attached to it rather than dropped, and the executor leg can no
+        // longer skip isClosed -- the finally block below owns that.
+        if (runningInInteractiveMode()) {
+          try {
+            executor.close();
+          } catch (RuntimeException executorFailure) {
+            escaped = executorFailure;
+          }
         }
       }
-      if (runningInInteractiveMode()) {
-        executor.close();
-      }
+    } finally {
+      // Closed is a fact about this call, whatever the cleanup did.
+      isClosed = true;
     }
-    isClosed = true;
     log.info("connection closed");
+    if (escaped != null) {
+      if (firstFailure != null) {
+        escaped.addSuppressed(firstFailure);
+      }
+      throw escaped;
+    }
+    if (firstFailure != null) {
+      throw firstFailure;
+    }
+  }
+
+  /** Keep the failure that leads and attach the later ones, so no cleanup error is dropped. */
+  private static SQLException keep(SQLException first, SQLException next) {
+    if (first == null) {
+      return next;
+    }
+    first.addSuppressed(next);
+    return first;
   }
 
   @Override
