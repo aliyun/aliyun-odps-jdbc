@@ -196,8 +196,9 @@ java.net.URLEncoder#encode(java.lang.String).
 > project timezone), so against a port that **refuses** the connection the elapsed time is almost
 > all back-off sleep and lands near `2 x retryTime x connectTimeout` seconds; pinning either
 > `odpsNamespaceSchema` or `timezone` in the URL leaves one read, pinning both leaves none.
-> Measured against a port nothing was listening on (JDK 8, driver 3.10.18, SDK 0.58.1-public), two
-> rounds each: `retryTime=2&connectTimeout=4` took 16.2 s and `retryTime=2&connectTimeout=1` took
+> Measured against a port nothing was listening on (JDK 8, driver 3.10.20, SDK 0.62.0-public, two
+> rounds each; the same cells measured earlier on driver 3.10.18 with SDK 0.58.1-public land within
+> 60 ms of these): `retryTime=2&connectTimeout=4` took 16.2 s and `retryTime=2&connectTimeout=1` took
 > 4.2 s, while `retryTime=2&connectTimeout=4&retryWaitTime=1` took 4.2 s -- with the option set the
 > wait follows `retryWaitTime` and `connectTimeout` only bounds the socket. Leaving both options
 > unset is not safer: the SDK's own 10 s default made the same unreachable endpoint cost 20.2 s at
@@ -206,10 +207,11 @@ java.net.URLEncoder#encode(java.lang.String).
 > **That arithmetic is a refused-connection measurement, not a connect deadline.** An endpoint that
 > accepts and then stays silent pays the socket timeout on every attempt too, and the same options
 > were measured 3x to 9x slower there (two rounds each, same toolchain):
-> `retryTime=2&connectTimeout=1&readTimeout=2&retryWaitTime=1` took 12.30 s against a silent
-> listener and 4.20 s against a refused one; `retryTime=1&connectTimeout=1&readTimeout=5&retryWaitTime=1`
-> took 20.30 s and 2.19 s. `retryWaitTime` shrinks the sleep between attempts, not the wait inside
-> an attempt -- what bounds total time on a slow endpoint is `connectTimeout` and `readTimeout`.
+> `retryTime=2&connectTimeout=1&readTimeout=2&retryWaitTime=1` took 12.26 s against a silent
+> listener and 4.16 s against a refused one; `retryTime=1&connectTimeout=1&readTimeout=5&retryWaitTime=1`
+> took 20.26 s and 2.16 s (two rounds per cell, round-to-round spread <= 17 ms). `retryWaitTime`
+> shrinks the sleep between attempts, not the wait inside an attempt -- what bounds total time on a
+> slow endpoint is `connectTimeout` and `readTimeout`.
 >
 > A value that is not positive behaves differently on the two paths, on purpose. The URL is applied
 > by the constructor only when positive, so `retryWaitTime=0` or `retryWaitTime=-5` leaves the SDK's
@@ -232,9 +234,10 @@ java.net.URLEncoder#encode(java.lang.String).
 >
 > What eventually surfaces on a failed open is a `SQLException`, so a pool can react to it by
 > exception type. Whether that exception also carries a `SQLState` and a vendor code depends on the
-> build: the published `v3.10.18` artifact sets neither (measured on a failed open against a dead
-> port: `sqlState=null`, `errorCode=0`), while current `master` classifies the same failure as
-> `08001` and fills `getErrorCode()` only when the service sent a code -- see the section
+> build: driver releases up to and including `3.10.18` set neither (measured on a failed open against
+> a dead port: `sqlState=null`, `errorCode=0`), while `3.10.19` and later classify that failure as
+> `08001` and fill `getErrorCode()` only when the service sent a code -- see the `[3.10.19]` entry in
+> the changelog and the section
 > "Error identity: `SQLState` and `ErrorCode`" below for what each state means and for the failures
 > where the driver has no evidence and leaves the state empty. (The tunnel timeouts above count
 > seconds the same way.)
