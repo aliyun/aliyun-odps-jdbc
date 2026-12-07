@@ -64,7 +64,7 @@
 
   <properties>
     <excludedGroups></excludedGroups>
-    <sdk.version>0.62.0-public</sdk.version>
+    <sdk.version>0.62.1-public</sdk.version>
     <junit.version>4.13.1</junit.version>
     <junit5.version>5.10.0</junit5.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

@@ -90,7 +90,8 @@ public class OdpsTunnelEndpointTest {
       assertEquals(traceparent, headers.getFirst("traceparent"));
       assertEquals("vendor=fixture", headers.getFirst("tracestate"));
       assertEquals(contextJson, new String(Base64.getUrlDecoder().decode(
-          headers.getFirst("x-odps-call-context")), StandardCharsets.UTF_8));
+          headers.getFirst("odps-call-context")), StandardCharsets.UTF_8));
+      assertNull(headers.getFirst("x-odps-call-context"));
     }
     properties.remove("mc_call_context");
     try (OdpsConnection connection = new OdpsConnection(url, properties)) {
@@ -99,6 +100,7 @@ public class OdpsTunnelEndpointTest {
       assertFalse(headers.getFirst("User-Agent").contains("fixture/1"));
       assertNull(headers.getFirst("traceparent"));
       assertNull(headers.getFirst("tracestate"));
+      assertNull(headers.getFirst("odps-call-context"));
       assertNull(headers.getFirst("x-odps-call-context"));
     }
   }
