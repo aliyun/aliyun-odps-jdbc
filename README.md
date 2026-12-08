@@ -221,14 +221,15 @@ java.net.URLEncoder#encode(java.lang.String).
 
 ### Request metadata
 
-Starting in JDBC 3.10.20, set these optional values when opening a connection. The driver
-passes them through the SDK; call context is sent on MaxCompute REST requests, not Tunnel
-data requests.
+These options are available starting in JDBC 3.10.20. Set them when opening a connection.
+With SDK `0.62.1-public`, the driver sends call context on MaxCompute REST and Tunnel data
+requests. The JDBC 3.10.20 release used SDK `0.62.0-public`, which sent
+`x-odps-call-context` on MaxCompute REST requests.
 
 | Connection property | URL parameter | Request metadata |
 | --- | --- | --- |
 | `mc_user_agent_suffix` | `mcUserAgentSuffix` | Appends to the JDBC User-Agent |
-| `mc_call_context` | `mcCallContext` | Original text for the SDK to encode as `x-odps-call-context` |
+| `mc_call_context` | `mcCallContext` | Original JSON. The SDK encodes its UTF-8 bytes as unpadded Base64URL and sets `odps-call-context` |
 | `traceparent` | `traceparent` | `traceparent` header |
 | `tracestate` | `tracestate` | `tracestate` header |
 

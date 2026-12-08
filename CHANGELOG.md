@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+## [3.10.21] - 2026-12-07
+
+- Upgrade the Java SDK to `0.62.1-public`. Call context is sent as `odps-call-context` on MaxCompute REST and Tunnel data requests. Receivers using the old header should read the new name.
+
 ## [3.10.20] - 2026-12-03
 
 - Add per-connection User-Agent suffix, call context, and trace headers through JDBC URL parameters or connection properties.
