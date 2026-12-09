@@ -47,7 +47,7 @@ jobs:
           print("Verified live SQL acceptance and immutable tag " + tag)
           PYCODE
       - name: Build and test original candidate on JDK 8
-        run: mvn -B -ntp clean package -Dtest=DependencyCompatibilityTest,MaxQARoutingFailureTest,OdpsArrayTest#testLegacyArrayGetObjectConnectionDefault -DfailIfNoTests=true
+        run: mvn -B -ntp clean package -Pstandalone -Dtest=DependencyCompatibilityTest,MaxQARoutingFailureTest,OdpsArrayTest#testLegacyArrayGetObjectConnectionDefault -DfailIfNoTests=true
       - name: Read version notes
         env:
           RELEASE_TAG: ${{ inputs.release_tag }}

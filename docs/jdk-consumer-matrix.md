@@ -32,7 +32,7 @@ real `OdpsConnection` gets built with nothing listening on the other end.
 ## How to run
 
 ```bash
-mvn -B -ntp clean package -DskipTests
+mvn -B -ntp clean package -Pstandalone -DskipTests
 bash scripts/jdk-consumer-matrix.sh target/odps-jdbc-<version>.jar \
   /usr/lib/jvm/java-8-openjdk-amd64 \
   /usr/lib/jvm/java-11-openjdk-amd64 \
@@ -98,6 +98,9 @@ them if they ever become JVM-specific.
    why this does not show up in ordinary query use.
    *Update in 3.10.19: Maven consumers get `slf4j-api` transitively. For manual installations,
    Arrow and primary-key transactional Upsert require the API on the application classpath.*
+   *Update in 3.10.20: the matrix requires the standalone GitHub JAR to provide the API and
+   initialize Arrow without a logging provider. Maven Central continues to use the transitively
+   resolved API.*
 
 ## The gate fails on purpose
 

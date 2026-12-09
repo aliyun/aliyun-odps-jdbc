@@ -3,6 +3,7 @@ package com.aliyun.odps.jdbc;
 import com.aliyun.odps.Instance;
 import com.aliyun.odps.sqa.ExecuteMode;
 import com.aliyun.odps.sqa.SQLExecutor;
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -10,8 +11,10 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.ResultSet;
+import java.util.Base64;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,6 +64,45 @@ public class OdpsTunnelEndpointTest {
   @Test
   public void urlEndpointIsUsedByParallelStatementDownload() throws Exception {
     verifyParallelDownload(false, false, false);
+  }
+
+  @Test
+  public void connectionMetadataReachesRestAndDoesNotLeakToAnotherConnection() throws Exception {
+    AtomicReference<Headers> received = new AtomicReference<>();
+    routingServer.createContext("/metadata-probe", exchange -> {
+      received.set(exchange.getRequestHeaders());
+      respond(exchange, 200, "ok");
+    });
+    String url = "jdbc:odps:" + endpoint(routingServer)
+        + "?project=tunnel_fixture&timezone=UTC&odpsNamespaceSchema=false"
+        + "&tunnelEndpoint=" + endpoint(downloadServer);
+    String traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    String contextJson = "{\"version\":1,\"extensions\":{\"session_id\":\"jdbc-test\"}}";
+    Properties properties = new Properties();
+    properties.setProperty("access_id", "fixture-id");
+    properties.setProperty("access_key", "fixture-key");
+    properties.setProperty("mc_call_context", contextJson);
+    try (OdpsConnection connection = new OdpsConnection(url + "&mcUserAgentSuffix=fixture%2F1"
+        + "&traceparent=" + traceparent + "&tracestate=vendor%3Dfixture", properties)) {
+      connection.getOdps().getRestClient().request("/metadata-probe", "GET", null, null, (byte[]) null);
+      Headers headers = received.getAndSet(null);
+      assertTrue(headers.getFirst("User-Agent").endsWith("fixture/1"));
+      assertEquals(traceparent, headers.getFirst("traceparent"));
+      assertEquals("vendor=fixture", headers.getFirst("tracestate"));
+      assertEquals(contextJson, new String(Base64.getUrlDecoder().decode(
+          headers.getFirst("odps-call-context")), StandardCharsets.UTF_8));
+      assertNull(headers.getFirst("x-odps-call-context"));
+    }
+    properties.remove("mc_call_context");
+    try (OdpsConnection connection = new OdpsConnection(url, properties)) {
+      connection.getOdps().getRestClient().request("/metadata-probe", "GET", null, null, (byte[]) null);
+      Headers headers = received.get();
+      assertFalse(headers.getFirst("User-Agent").contains("fixture/1"));
+      assertNull(headers.getFirst("traceparent"));
+      assertNull(headers.getFirst("tracestate"));
+      assertNull(headers.getFirst("odps-call-context"));
+      assertNull(headers.getFirst("x-odps-call-context"));
+    }
   }
 
   @Test

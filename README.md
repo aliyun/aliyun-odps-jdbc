@@ -17,9 +17,9 @@ Generally, there are two ways to use ODPS JDBC driver in your project.
   from [release page](https://github.com/aliyun/aliyun-odps-jdbc/releases).
 * Checkout the [CHANGELOG](https://github.com/aliyun/aliyun-odps-jdbc/blob/master/CHANGELOG.md).
 
-For a manual installation, add `org.slf4j:slf4j-api` to the classpath when using primary-key
-transactional table Upsert, Arrow, or SLF4J logging. Maven resolves the API transitively.
-Choose an SLF4J provider in the application if you want the log messages.
+Starting in 3.10.20, the GitHub release JAR includes the SLF4J API and runs as a single JAR.
+For Maven Central, use the dependency below instead: its driver leaves SLF4J outside the JAR
+and Maven resolves the API transitively. Neither distribution bundles a logging provider.
 
 2.The second is to rely on maven to resolve the dependencies for you:
 
@@ -219,6 +219,24 @@ java.net.URLEncoder#encode(java.lang.String).
 |:-------------:|:---------------------------------------------------------|
 | `odps_config` | Path to an external ODPS configuration file to load from |
 
+### Request metadata
+
+These options are available starting in JDBC 3.10.20. Set them when opening a connection.
+With SDK `0.62.1-public`, the driver sends call context on MaxCompute REST and Tunnel data
+requests. The JDBC 3.10.20 release used SDK `0.62.0-public`, which sent
+`x-odps-call-context` on MaxCompute REST requests.
+
+| Connection property | URL parameter | Request metadata |
+| --- | --- | --- |
+| `mc_user_agent_suffix` | `mcUserAgentSuffix` | Appends to the JDBC User-Agent |
+| `mc_call_context` | `mcCallContext` | Original JSON. The SDK encodes its UTF-8 bytes as unpadded Base64URL and sets `odps-call-context` |
+| `traceparent` | `traceparent` | `traceparent` header |
+| `tracestate` | `tracestate` | `tracestate` header |
+
+Connection properties take precedence over URL parameters. An empty value clears the field.
+When either trace property is supplied, both trace values come from the properties. Encode URL
+parameter values as UTF-8. Connections use their own metadata and ignore the SDK environment
+defaults for these fields. Set new values by opening a new connection.
 ### Connection validation
 
 `getConnection()` runs no dedicated check that the endpoint, the project and the credentials are

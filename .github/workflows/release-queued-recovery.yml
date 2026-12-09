@@ -134,7 +134,7 @@ jobs:
           server_id: ossrh
           maven_args: -DskipTests -Dmaven.deploy.timeout=600
       - name: Build GitHub release assets
-        run: mvn -B -ntp clean package -DskipTests
+        run: mvn -B -ntp clean package -Pstandalone -DskipTests
       - name: Publish GitHub assets
         env:
           GH_TOKEN: ${{ github.token }}

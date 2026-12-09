@@ -16,7 +16,7 @@ jobs:
       - name: Validate the current changelog entry
         run: python3 scripts/extract-release-notes.py > "$RUNNER_TEMP/release-notes.md"
       - name: Build candidate and run all offline contract tests
-        run: mvn -B -ntp clean package -Pemulator-ci
+        run: mvn -B -ntp clean package -Pemulator-ci,standalone
       - name: Check out pinned emulator source
         uses: actions/checkout@v4
         with:
