@@ -237,6 +237,7 @@ Connection properties take precedence over URL parameters. An empty value clears
 When either trace property is supplied, both trace values come from the properties. Encode URL
 parameter values as UTF-8. Connections use their own metadata and ignore the SDK environment
 defaults for these fields. Set new values by opening a new connection.
+
 ### Connection validation
 
 `getConnection()` runs no dedicated check that the endpoint, the project and the credentials are
@@ -244,7 +245,11 @@ correct. What can reject them is the requests it happens to make while opening *
 mode** (the default, `interactiveMode=false`): a read of the project property
 `odps.schema.model.enabled`, a read of `odps.sql.timezone`, and -- unless a Tunnel endpoint is
 already known -- one request to find one. Interactive mode does its own work while opening;
-the request counts and timings below are the offline ones.
+the request counts and timings below are the offline ones. The request-metadata options added in
+3.10.20 ([`mcUserAgentSuffix`, `mcCallContext`, `traceparent`, `tracestate`](#request-metadata))
+are not on that list: measured on 3.10.21, a connection that sets all four still issues 0 requests
+when the reads and the routing lookup are silenced, and still 1 project `GET` when one read is
+left in place -- they attach to requests the driver already makes.
 
 - Setting `timeZone` skips the timezone read; giving `odpsNamespaceSchema` an explicit value
   skips the other property read -- and so does setting [`schema`](#connection-string-parameters),
@@ -272,7 +277,8 @@ With `timeZone` set and either Tunnel silencer set -- documented options, none o
 `getConnection()` therefore answers success against an unreachable endpoint, a project that does
 not exist and an access key the service turns away (measured against a closed loopback port and
 against stubs replying 404 and 403: 0.2 s to 8.2 s, 0 or 1 request; re-measured on 3.10.19 on
-2026-11-28 at 0.20-0.21 s and 8.20 s for those two shapes, all of them offline). Setting
+2026-11-28 at 0.20-0.21 s and 8.20 s for those two shapes, and again on 2026-12-09 on 3.10.21 at
+0.207-0.210 s and 8.203-8.205 s, all of them offline). Setting
 `schema` instead of an explicit `odpsNamespaceSchema` silences the same namespace read, and that
 shape makes **no** request while opening: on 3.10.19, 0 requests in 0.207 s against a 403 stub
 where the same URL without `schema` made 1 project `GET`, and 0.21 s against a closed port where
@@ -280,8 +286,8 @@ the URL without `schema` spent 8.20 s retrying that read. The first statement is
 surfaces: a `SQLException`, whose message names the endpoint when the endpoint itself is
 unreachable.
 
-None of that transfers to an interactive connection. On 3.10.19 the same silenced URL
-(`timezone`, `tunnelEndpoint`, `schema`) with `interactiveMode=mcqa` made a
+None of that transfers to an interactive connection. On 3.10.19 and again on 3.10.21 the same
+silenced URL (`timezone`, `tunnelEndpoint`, `schema`) with `interactiveMode=mcqa` made a
 `GET /api/connection/mcqa` and a `POST /api/projects/<project>/instances` during
 `getConnection()` against a 403 stub -- 2 requests in 0.42 s, and still no rejection of the
 endpoint, project or credentials. The options listed above do not predict the request pattern of
@@ -292,7 +298,8 @@ If connecting is supposed to mean "this configuration is usable", run one cheap 
 (`SELECT 1`) right after `getConnection()`. A failure there says the statement could not run; it
 does not by itself identify the cause, and its `SQLState` depends on what the failing call could
 prove, not on the option shape. Measured against a closed loopback port on 3.10.18 (released
-2026-10-29) and again on 3.10.19 (released 2026-11-27), a refused endpoint arrives on this path as
+2026-10-29), on 3.10.19 (released 2026-11-27) and again on 3.10.21 (released 2026-12-07), a refused
+endpoint arrives on this path as
 a `SQLException` with `getErrorCode()` `0` and `getSQLState()` `null`: the error-identity work
 fills a state only where the failure carries service evidence, and the `08001` fallback lives in
 the connection-opening helper (`SqlStates.connectFailure`), so it appears when `getConnection()`
